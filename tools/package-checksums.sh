@@ -24,9 +24,6 @@ if [[ ! -f "$archive" ]]; then
 fi
 
 zip_sha=$(sha256sum "$archive" | awk '{print $1}')
-dll_sha=$(sha256sum "$dll" | awk '{print $1}')
-mod_sha=$(sha256sum "$mod" | awk '{print $1}')
-meta_sha=$(sha256sum "$meta" | awk '{print $1}')
 
 printf '### Package checksums (SHA-256)\n\n'
 printf '#### Release archive\n\n'
@@ -36,6 +33,29 @@ printf '| `%s` | `%s` |\n\n' "$archive_name" "$zip_sha"
 printf '#### Extracted package contents\n\n'
 printf '| File | SHA-256 |\n'
 printf '| --- | --- |\n'
-printf '| `%s/%s.dll` | `%s` |\n' "$package_name" "$package_name" "$dll_sha"
-printf '| `%s/%s.mod` | `%s` |\n' "$package_name" "$package_name" "$mod_sha"
-printf '| `%s/meitou.json` | `%s` |\n' "$package_name" "$meta_sha"
+
+python3 - "$mod_root/out" "$package_name" <<'PYEOF'
+import hashlib
+import sys
+from pathlib import Path
+
+out_root = Path(sys.argv[1])
+package_name = sys.argv[2]
+pkg_dir = out_root / package_name
+
+core_order = [
+    f"{package_name}/{package_name}.dll",
+    f"{package_name}/{package_name}.mod",
+    f"{package_name}/meitou.json",
+]
+core_set = set(core_order)
+all_files = sorted(
+    (p.relative_to(out_root).as_posix() for p in pkg_dir.rglob("*") if p.is_file())
+)
+ordered = [rel for rel in core_order if (out_root / rel).is_file()]
+ordered.extend(rel for rel in all_files if rel not in core_set)
+
+for rel in ordered:
+    digest = hashlib.sha256((out_root / rel).read_bytes()).hexdigest()
+    print(f"| `{rel}` | `{digest}` |")
+PYEOF

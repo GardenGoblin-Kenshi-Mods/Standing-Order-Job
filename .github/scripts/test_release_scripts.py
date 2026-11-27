@@ -24,24 +24,33 @@ import nexus_preflight  # noqa: E402
 import release_artifact  # noqa: E402
 
 
+PKG = release_artifact.PACKAGE_NAME
+REPO_URL = release_artifact.REPO_URL or "https://github.com/org/repo"
+
+
 def build_valid_release_artifacts(
     root: Path,
     version: str = "0.1.1",
     extra_entries: list[tuple[zipfile.ZipInfo, bytes]] | None = None,
 ) -> tuple[Path, Path, Path]:
     """Create a deterministic test ZIP plus .zip.sha256 and .contents.sha256 manifests."""
-    zip_name = f"StandingOrderJob-{version}.zip"
+    zip_name = f"{PKG}-{version}.zip"
     zip_path = root / zip_name
     zip_sha_path = root / f"{zip_name}.sha256"
-    contents_sha_path = root / f"StandingOrderJob-{version}.contents.sha256"
+    contents_sha_path = root / f"{PKG}-{version}.contents.sha256"
 
-    files = {
-        "StandingOrderJob/StandingOrderJob.dll": b"FAKE-DLL-BYTES",
-        "StandingOrderJob/StandingOrderJob.mod": b"FAKE-MOD-BYTES",
-        "StandingOrderJob/meitou.json": json.dumps(
-            {"id": "standing-order-job", "version": version, "gameVersion": ">=0.24.0"}
-        ).encode("utf-8"),
-    }
+    files: dict[str, bytes] = {}
+    for rel in sorted(release_artifact.REQUIRED_ARCHIVE_FILES):
+        if rel.endswith("/meitou.json"):
+            files[rel] = json.dumps(
+                {"id": PKG.lower(), "version": version, "gameVersion": ">=0.24.0"}
+            ).encode("utf-8")
+        elif rel.endswith(".dll"):
+            files[rel] = b"FAKE-DLL-BYTES"
+        elif rel.endswith(".mod"):
+            files[rel] = b"FAKE-MOD-BYTES"
+        else:
+            files[rel] = f"FAKE-EXTRA-{rel}".encode("utf-8")
 
     sha_lines: list[str] = []
     with zipfile.ZipFile(zip_path, "w") as zf:
@@ -83,9 +92,9 @@ class ReleaseArtifactTests(unittest.TestCase):
                 "isPrerelease": False,
                 "targetCommitish": "main",
                 "assets": [
-                    {"name": "StandingOrderJob-0.1.1.zip"},
-                    {"name": "StandingOrderJob-0.1.1.zip.sha256"},
-                    {"name": "StandingOrderJob-0.1.1.contents.sha256"},
+                    {"name": f"{PKG}-0.1.1.zip"},
+                    {"name": f"{PKG}-0.1.1.zip.sha256"},
+                    {"name": f"{PKG}-0.1.1.contents.sha256"},
                 ],
             }
 
@@ -129,14 +138,14 @@ class ReleaseArtifactTests(unittest.TestCase):
             no_contents_rel = dict(
                 published_rel,
                 assets=[
-                    {"name": "StandingOrderJob-0.1.1.zip"},
-                    {"name": "StandingOrderJob-0.1.1.zip.sha256"},
+                    {"name": f"{PKG}-0.1.1.zip"},
+                    {"name": f"{PKG}-0.1.1.zip.sha256"},
                 ],
             )
             with mock.patch.object(release_artifact, "fetch_github_release", return_value=(0, no_contents_rel, "")):
                 with self.assertRaises(ValueError) as ctx_asset:
                     release_artifact.resolve_release("org/repo", "v0.1.1", repo_dir, require_contents_sha=True)
-                self.assertIn("StandingOrderJob-0.1.1.contents.sha256", str(ctx_asset.exception))
+                self.assertIn(f"{PKG}-0.1.1.contents.sha256", str(ctx_asset.exception))
 
     def test_verify_zip_and_stage_steam_happy_path(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -146,10 +155,10 @@ class ReleaseArtifactTests(unittest.TestCase):
             with redirect_stdout(io.StringIO()):
                 verified = release_artifact.verify_zip_artifact(zip_path, zip_sha, expected_tag="v0.1.1")
                 self.assertEqual(verified["version"], "0.1.1")
-                self.assertEqual(verified["zip_name"], "StandingOrderJob-0.1.1.zip")
+                self.assertEqual(verified["zip_name"], f"{PKG}-0.1.1.zip")
                 self.assertEqual(
                     verified["description"],
-                    "Release v0.1.1 - MeitouClient >=0.24.0 - https://github.com/GardenGoblin-Kenshi-Mods/Standing-Order-Job/releases/tag/v0.1.1",
+                    (f"Release v0.1.1 - MeitouClient >=0.24.0 - {release_artifact.REPO_URL}/releases/tag/v0.1.1" if release_artifact.REPO_URL else "Release v0.1.1 - MeitouClient >=0.24.0"),
                 )
                 self.assertNotIn("provenance", verified["description"].lower())
 
@@ -172,8 +181,8 @@ class ReleaseArtifactTests(unittest.TestCase):
                 )
 
             content_folder = Path(staged["content_folder"])
-            self.assertTrue((content_folder / "StandingOrderJob.dll").is_file())
-            self.assertTrue((content_folder / "StandingOrderJob.mod").is_file())
+            self.assertTrue((content_folder / f"{PKG}.dll").is_file())
+            self.assertTrue((content_folder / f"{PKG}.mod").is_file())
             self.assertTrue((content_folder / "meitou.json").is_file())
 
     def test_verify_zip_rejects_bad_hash_traversal_symlinks_and_extras(self) -> None:
@@ -198,7 +207,7 @@ class ReleaseArtifactTests(unittest.TestCase):
         # Symlink entry
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            sym = zipfile.ZipInfo("StandingOrderJob/link.txt")
+            sym = zipfile.ZipInfo(f"{PKG}/link.txt")
             sym.external_attr = (stat.S_IFLNK | 0o777) << 16
             zip_path, zip_sha, _ = build_valid_release_artifacts(root, extra_entries=[(sym, b"/etc/passwd")])
             with redirect_stdout(io.StringIO()):
@@ -209,7 +218,7 @@ class ReleaseArtifactTests(unittest.TestCase):
         # Unexpected extra file
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            extra = zipfile.ZipInfo("StandingOrderJob/extra.txt")
+            extra = zipfile.ZipInfo(f"{PKG}/extra.txt")
             zip_path, zip_sha, _ = build_valid_release_artifacts(root, extra_entries=[(extra, b"extra")])
             with redirect_stdout(io.StringIO()):
                 with self.assertRaises(ValueError) as ctx:
@@ -241,7 +250,7 @@ class ReleaseArtifactTests(unittest.TestCase):
 
             # Wrong hash for DLL
             tampered = [
-                ("0" * 64 + "  StandingOrderJob/StandingOrderJob.dll") if "dll" in ln else ln
+                ("0" * 64 + f"  {PKG}/{PKG}.dll") if "dll" in ln else ln
                 for ln in lines
             ]
             contents_sha.write_text("\n".join(tampered) + "\n", encoding="utf-8")
@@ -254,7 +263,7 @@ class ReleaseArtifactTests(unittest.TestCase):
     def test_generate_workshop_vdf_minimal_escaping_and_guards(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            content = root / "extract" / "StandingOrderJob"
+            content = root / "extract" / PKG
             content.mkdir(parents=True)
             vdf_out = root / "workshop.vdf"
 
@@ -375,7 +384,8 @@ class ReleaseArtifactTests(unittest.TestCase):
         self.assertIn("[h3]Steam Workshop[/h3]", bbcode)
         self.assertIn("[olist]", bbcode)
         self.assertIn("[list]", bbcode)
-        self.assertIn("[url=https://github.com/GardenGoblin-Kenshi-Mods/Standing-Order-Job]", bbcode)
+        if release_artifact.REPO_URL:
+            self.assertIn(f"[url={release_artifact.REPO_URL}]", bbcode)
         self.assertIn("(latest version)", bbcode)
         self.assertIn("Steam Workshop change notes or GitHub Releases.", bbcode)
         self.assertNotIn(">=0.24.0", bbcode)
@@ -397,7 +407,7 @@ class ReleaseArtifactTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            content = root / "extract" / "StandingOrderJob"
+            content = root / "extract" / PKG
             content.mkdir(parents=True)
             vdf_out = root / "workshop.vdf"
 
@@ -433,7 +443,7 @@ class ReleaseArtifactTests(unittest.TestCase):
                 )
 
     def test_format_changenote_avoids_parenthesized_urls_and_handles_tag_fallback(self) -> None:
-        base_repo = "https://github.com/GardenGoblin-Kenshi-Mods/Standing-Order-Job"
+        base_repo = REPO_URL
 
         # With tag, game_version, and repo URL: formats 'Release vX.X.X - MeitouClient <floor> - <url>'.
         with_tag_and_floor = release_artifact.format_changenote("", "v0.1.0", base_repo, game_version=">=0.24.0")
@@ -488,7 +498,7 @@ class ReleaseArtifactTests(unittest.TestCase):
         # generate_workshop_vdf reads gameVersion from content_folder/meitou.json when not passed explicitly.
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            content = root / "extract" / "StandingOrderJob"
+            content = root / "extract" / PKG
             content.mkdir(parents=True)
             (content / "meitou.json").write_text(
                 json.dumps({"id": "standing-order-job", "version": "0.1.3", "gameVersion": ">=0.24.0"}),
@@ -722,7 +732,8 @@ class ReleaseArtifactTests(unittest.TestCase):
         self.assertIn("[size=4][b]Mod Manager (Vortex / MO2 / Amethyst)[/b][/size]", bbcode)
         self.assertIn("[list=1]", bbcode)
         self.assertIn("[list]", bbcode)
-        self.assertIn("[url=https://github.com/GardenGoblin-Kenshi-Mods/Standing-Order-Job]", bbcode)
+        if release_artifact.REPO_URL:
+            self.assertIn(f"[url={release_artifact.REPO_URL}]", bbcode)
         self.assertIn("(latest version)", bbcode)
         self.assertIn("archive files on Nexus Mods or GitHub Releases.", bbcode)
         self.assertNotIn("[olist]", bbcode)

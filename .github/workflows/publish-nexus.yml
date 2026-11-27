@@ -12,6 +12,11 @@ on:
         required: false
         type: boolean
         default: false
+      skip_if_unconfigured:
+        description: "Skip cleanly without failing when Nexus Mods vars/secrets are not yet configured"
+        required: false
+        type: boolean
+        default: false
       category:
         description: "Nexus Mods file category"
         required: false
@@ -85,18 +90,45 @@ jobs:
     runs-on: ubuntu-latest
     environment: nexus_deploy
     steps:
+      - name: Check Nexus Mods publishing gate
+        id: gate
+        env:
+          DRY_RUN: ${{ inputs.dry_run }}
+          SKIP_IF_UNCONFIGURED: ${{ inputs.skip_if_unconfigured }}
+          NEXUS_MOD_ID: ${{ vars.NEXUSMODS_MOD_ID }}
+          NEXUS_FILE_ID: ${{ vars.NEXUSMODS_FILE_ID }}
+          HAS_API_KEY: ${{ secrets.NEXUSMODS_API_KEY != '' }}
+        run: |
+          missing=()
+          [[ -z "$NEXUS_MOD_ID" ]] && missing+=("vars.NEXUSMODS_MOD_ID")
+          [[ -z "$NEXUS_FILE_ID" ]] && missing+=("vars.NEXUSMODS_FILE_ID")
+          [[ "$HAS_API_KEY" != "true" ]] && missing+=("secrets.NEXUSMODS_API_KEY")
+
+          if (( ${#missing[@]} > 0 )) && [[ "$DRY_RUN" != "true" && "$SKIP_IF_UNCONFIGURED" == "true" ]]; then
+            echo "::notice::Skipping automatic Nexus Mods publish — missing configuration: ${missing[*]}"
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            echo "missing=${missing[*]}" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          echo "run=true" >> "$GITHUB_OUTPUT"
+          echo "missing=${missing[*]}" >> "$GITHUB_OUTPUT"
+
       - name: Checkout repository (full tag history)
+        if: steps.gate.outputs.run == 'true'
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
       - name: Fetch all repository tags and prepare work root
+        if: steps.gate.outputs.run == 'true'
         run: |
           git fetch --tags --force --quiet
           echo "NEXUS_WORK_ROOT=$RUNNER_TEMP/standing-order-job-nexus" >> "$GITHUB_ENV"
 
       - name: Resolve GitHub Release
         id: release
+        if: steps.gate.outputs.run == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           INPUT_RELEASE_TAG: ${{ inputs.release_tag }}
@@ -111,6 +143,7 @@ jobs:
             --changelog-out "$NEXUS_WORK_ROOT/release-assets/changelog.txt"
 
       - name: Download release assets
+        if: steps.gate.outputs.run == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
@@ -131,6 +164,7 @@ jobs:
 
       - name: Verify ZIP SHA-256
         id: verify
+        if: steps.gate.outputs.run == 'true'
         env:
           TAG: ${{ steps.release.outputs.tag_name }}
           RELEASE_URL: ${{ steps.release.outputs.release_url }}
@@ -146,6 +180,7 @@ jobs:
 
       - name: Validate Nexus Mods configuration
         id: config
+        if: steps.gate.outputs.run == 'true'
         env:
           DRY_RUN: ${{ inputs.dry_run }}
           NEXUS_MOD_ID: ${{ vars.NEXUSMODS_MOD_ID }}
@@ -174,6 +209,7 @@ jobs:
 
       - name: Preflight check — Nexus version availability
         id: preflight
+        if: steps.gate.outputs.run == 'true'
         env:
           DRY_RUN: ${{ inputs.dry_run }}
           NEXUS_MOD_ID: ${{ vars.NEXUSMODS_MOD_ID }}
@@ -193,7 +229,7 @@ jobs:
           python3 .github/scripts/nexus_preflight.py "${args[@]}"
 
       - name: Log verified artifact before Nexus upload
-        if: ${{ inputs.dry_run != true && inputs.dry_run != 'true' }}
+        if: ${{ steps.gate.outputs.run == 'true' && inputs.dry_run != true && inputs.dry_run != 'true' }}
         env:
           ZIP_PATH: ${{ steps.verify.outputs.zip_path }}
           ZIP_SHA256: ${{ steps.verify.outputs.zip_sha256 }}
@@ -206,7 +242,7 @@ jobs:
 
       - name: Upload verified ZIP
         id: upload
-        if: ${{ inputs.dry_run != true && inputs.dry_run != 'true' }}
+        if: ${{ steps.gate.outputs.run == 'true' && inputs.dry_run != true && inputs.dry_run != 'true' }}
         uses: Nexus-Mods/upload-action@v1.0.0-beta.11
         with:
           api_key: ${{ secrets.NEXUSMODS_API_KEY }}
@@ -225,6 +261,7 @@ jobs:
 
       - name: Sync Nexus mod page description
         id: desc
+        if: steps.gate.outputs.run == 'true'
         env:
           DRY_RUN: ${{ inputs.dry_run }}
           NEXUS_MOD_ID: ${{ vars.NEXUSMODS_MOD_ID }}
@@ -248,6 +285,8 @@ jobs:
       - name: Write publish summary
         if: always()
         env:
+          GATE_RUN: ${{ steps.gate.outputs.run }}
+          GATE_MISSING: ${{ steps.gate.outputs.missing }}
           DRY_RUN: ${{ inputs.dry_run }}
           JOB_STATUS: ${{ job.status }}
           TAG: ${{ steps.release.outputs.tag_name }}
@@ -267,6 +306,17 @@ jobs:
           UPLOAD_OUTCOME: ${{ steps.upload.outcome }}
           UPLOAD_VERSION_ID: ${{ steps.upload.outputs.version_id }}
         run: |
+          if [[ "$GATE_RUN" != "true" ]]; then
+            {
+              echo "### Nexus Mods Publish Summary"
+              echo ""
+              echo "| Field | Value |"
+              echo "| --- | --- |"
+              echo "| Outcome | \`skipped (unconfigured)\` |"
+              echo "| Missing config | \`${GATE_MISSING:-unknown}\` |"
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           if [[ "$DRY_RUN" == "true" ]]; then
             outcome="dry-run (no upload attempted)"
           elif [[ "$UPLOAD_OUTCOME" == "success" ]]; then
@@ -308,5 +358,5 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Clean up temporary release assets
-        if: always()
+        if: always() && steps.gate.outputs.run == 'true'
         run: rm -rf "${NEXUS_WORK_ROOT:-$RUNNER_TEMP/standing-order-job-nexus}"

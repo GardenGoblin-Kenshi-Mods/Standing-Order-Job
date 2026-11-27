@@ -58,13 +58,14 @@ if [[ -f "$mod_root/out/StandingOrderJob.binlog" ]]; then
 fi
 
 printf '==> Inspecting embedded portable PDB, Source Link, and deterministic paths\n'
-python3 - "$dll_path" <<'PYEOF'
+python3 - "$dll_path" "$mod_root/src" <<'PYEOF'
 import struct
 import sys
 import zlib
 from pathlib import Path
 
 dll_bytes = Path(sys.argv[1]).read_bytes()
+src_dir = Path(sys.argv[2])
 mpdb_idx = dll_bytes.find(b"MPDB")
 assert mpdb_idx != -1, "Embedded Portable PDB (MPDB) signature not found in DLL!"
 
@@ -77,7 +78,11 @@ assert b"https://raw.githubusercontent.com/GardenGoblin-Kenshi-Mods/Standing-Ord
     "Source Link GitHub URL not found in decompressed embedded PDB!"
 )
 assert b"/_/" in pdb_bytes, "Deterministic path map prefix '/_/' not found in decompressed embedded PDB!"
-assert b"StandHereSystem.cs" in pdb_bytes, "StandHereSystem.cs not found in decompressed embedded PDB!"
+cs_files = sorted(p.name for p in src_dir.glob("*.cs"))
+assert cs_files, f"No .cs source files found under {src_dir}"
+assert any(name.encode("utf-8") in pdb_bytes for name in cs_files), (
+    f"None of {cs_files[:5]} found in decompressed embedded PDB!"
+)
 assert b"/home/" not in dll_bytes and b"/home/" not in pdb_bytes, "Unexpected /home/ path leaked!"
 assert b"/build/" not in dll_bytes and b"/build/" not in pdb_bytes, "Unexpected /build/ path leaked!"
 print(f"Embedded Portable PDB ({uncomp_size} bytes), Source Link, and deterministic path checks passed.")

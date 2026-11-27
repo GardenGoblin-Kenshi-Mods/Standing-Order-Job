@@ -24,13 +24,14 @@ PACKAGE_NAME = "StandingOrderJob"
 DISPLAY_NAME = "Standing Order Job"
 KENSHI_APP_ID = "233860"
 REPO_URL = "https://github.com/GardenGoblin-Kenshi-Mods/Standing-Order-Job"
+EXTRA_ARCHIVE_FILES: frozenset[str] = frozenset()
 REQUIRED_ARCHIVE_FILES: frozenset[str] = frozenset(
     {
         f"{PACKAGE_NAME}/{PACKAGE_NAME}.dll",
         f"{PACKAGE_NAME}/{PACKAGE_NAME}.mod",
         f"{PACKAGE_NAME}/meitou.json",
     }
-)
+) | EXTRA_ARCHIVE_FILES
 ALLOWED_PREVIEW_EXTS: frozenset[str] = frozenset({".png", ".jpg", ".jpeg", ".gif"})
 MAX_PREVIEW_BYTES = 1024 * 1024  # Steam Workshop 1 MiB preview image cap
 MAX_CHANGENOTE_CHARS = 4000
@@ -110,7 +111,10 @@ def validate_zip_entries(zip_path: Path) -> list[zipfile.ZipInfo]:
                 raise ValueError(f"ZIP contains path traversal entry: {name!r}")
 
             if info.is_dir():
-                if normalized != PACKAGE_NAME:
+                allowed_dirs = {PACKAGE_NAME} | {
+                    posixpath.dirname(rel) for rel in REQUIRED_ARCHIVE_FILES if "/" in rel
+                }
+                if normalized not in allowed_dirs:
                     raise ValueError(f"ZIP contains unexpected directory entry: {name!r}")
                 continue
 
@@ -385,7 +389,7 @@ def stage_and_verify_steam_content(
         raise ValueError("Extracted file verification FAILED against published .contents.sha256 manifest.")
 
     # MeitouClient's ModList.Discover scans top-level *.mod files inside workshop/content/233860/<item_id>/.
-    # Point SteamCMD contentfolder at extract/StandingOrderJob so the three runtime files sit at item root.
+    # Point SteamCMD contentfolder at extract/<PACKAGE_NAME> so the runtime files sit at item root.
     content_folder = (extract_dir / PACKAGE_NAME).resolve()
     for required_rel in sorted(REQUIRED_ARCHIVE_FILES):
         leaf = required_rel.split("/", 1)[1]
@@ -393,7 +397,7 @@ def stage_and_verify_steam_content(
             raise ValueError(f"Workshop contentfolder missing expected file at root: {content_folder / leaf}")
 
     print(
-        "Integrity check PASS: all 3 extracted runtime files match the published .contents.sha256 manifest. "
+        f"Integrity check PASS: all {len(REQUIRED_ARCHIVE_FILES)} extracted runtime files match the published .contents.sha256 manifest. "
         "(Note: SHA-256 manifests verify integrity against the published release; build provenance is "
         "attested separately via GitHub build-provenance attestations.)"
     )
@@ -771,7 +775,7 @@ def fetch_live_steam_description(
         headers={
             "Content-Type": "application/x-www-form-urlencoded",
             "Accept": "application/json",
-            "User-Agent": "StandingOrderJob-CI/1.0",
+            "User-Agent": f"{PACKAGE_NAME}-CI/1.0",
         },
         method="POST",
     )
@@ -1036,7 +1040,7 @@ def fetch_live_nexus_description(
         headers={
             "apikey": cleaned_key,
             "accept": "application/json",
-            "User-Agent": "StandingOrderJob-CI/1.0",
+            "User-Agent": f"{PACKAGE_NAME}-CI/1.0",
         },
         method="GET",
     )
@@ -1083,7 +1087,7 @@ def update_nexus_mod_description(
             "apikey": cleaned_key,
             "Content-Type": "application/json",
             "accept": "application/json",
-            "User-Agent": "StandingOrderJob-CI/1.0",
+            "User-Agent": f"{PACKAGE_NAME}-CI/1.0",
         },
         method="PATCH",
     )
@@ -1738,7 +1742,7 @@ def cmd_generate_vdf(args: argparse.Namespace) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Standing Order Job release verification and staging CLI")
+    parser = argparse.ArgumentParser(description=f"{DISPLAY_NAME} release verification and staging CLI")
     sub = parser.add_subparsers(dest="command", required=True)
 
     p_res = sub.add_parser("resolve", help="Resolve latest or exact Git tag to a published GitHub Release")
@@ -1816,3 +1820,4 @@ def main(argv: list[str] | None = None) -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+

@@ -12,6 +12,11 @@ on:
         required: false
         type: boolean
         default: false
+      skip_if_unconfigured:
+        description: "Skip cleanly without failing when Steam Workshop vars/secrets are not yet configured"
+        required: false
+        type: boolean
+        default: false
       update_description:
         description: "Workshop description sync mode: auto (update only when changed), force (always update), or skip (never update)"
         required: false
@@ -61,12 +66,38 @@ jobs:
     runs-on: ubuntu-latest
     environment: steam_deploy
     steps:
+      - name: Check Steam Workshop publishing gate
+        id: gate
+        env:
+          DRY_RUN: ${{ inputs.dry_run }}
+          SKIP_IF_UNCONFIGURED: ${{ inputs.skip_if_unconfigured }}
+          ITEM_ID: ${{ vars.STEAM_WORKSHOP_ITEM_ID }}
+          HAS_USERNAME: ${{ secrets.STEAM_USERNAME != '' }}
+          HAS_CONFIG_VDF: ${{ secrets.STEAM_CONFIG_VDF != '' }}
+        run: |
+          missing=()
+          [[ -z "$ITEM_ID" ]] && missing+=("vars.STEAM_WORKSHOP_ITEM_ID")
+          [[ "$HAS_USERNAME" != "true" ]] && missing+=("secrets.STEAM_USERNAME")
+          [[ "$HAS_CONFIG_VDF" != "true" ]] && missing+=("secrets.STEAM_CONFIG_VDF")
+
+          if (( ${#missing[@]} > 0 )) && [[ "$DRY_RUN" != "true" && "$SKIP_IF_UNCONFIGURED" == "true" ]]; then
+            echo "::notice::Skipping automatic Steam Workshop publish — missing configuration: ${missing[*]}"
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            echo "missing=${missing[*]}" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          echo "run=true" >> "$GITHUB_OUTPUT"
+          echo "missing=${missing[*]}" >> "$GITHUB_OUTPUT"
+
       - name: Checkout repository (full tag history)
+        if: steps.gate.outputs.run == 'true'
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
       - name: Fetch all repository tags and prepare work root
+        if: steps.gate.outputs.run == 'true'
         run: |
           git fetch --tags --force --quiet
           work_root="$RUNNER_TEMP/standing-order-job-steam"
@@ -75,6 +106,7 @@ jobs:
 
       - name: Resolve GitHub Release
         id: release
+        if: steps.gate.outputs.run == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           INPUT_RELEASE_TAG: ${{ inputs.release_tag }}
@@ -90,6 +122,7 @@ jobs:
             --changelog-out "$STEAM_WORK_ROOT/release-assets/changelog.txt"
 
       - name: Download release assets
+        if: steps.gate.outputs.run == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
@@ -112,6 +145,7 @@ jobs:
 
       - name: Verify ZIP SHA-256 and archive structure
         id: verify
+        if: steps.gate.outputs.run == 'true'
         env:
           TAG: ${{ steps.release.outputs.tag_name }}
           RELEASE_URL: ${{ steps.release.outputs.release_url }}
@@ -127,6 +161,7 @@ jobs:
 
       - name: Stage and verify extracted Workshop content
         id: stage
+        if: steps.gate.outputs.run == 'true'
         env:
           ZIP_PATH: ${{ steps.verify.outputs.zip_path }}
           ZIP_SHA256: ${{ steps.verify.outputs.zip_sha256 }}
@@ -140,6 +175,7 @@ jobs:
 
       - name: Generate and validate Workshop VDF
         id: vdf
+        if: steps.gate.outputs.run == 'true'
         env:
           DRY_RUN: ${{ inputs.dry_run }}
           ITEM_ID: ${{ vars.STEAM_WORKSHOP_ITEM_ID }}
@@ -174,6 +210,7 @@ jobs:
           python3 .github/scripts/release_artifact.py generate-vdf "${args[@]}"
 
       - name: Validate Steam publishing configuration
+        if: steps.gate.outputs.run == 'true'
         env:
           DRY_RUN: ${{ inputs.dry_run }}
           ITEM_ID: ${{ vars.STEAM_WORKSHOP_ITEM_ID }}
@@ -201,25 +238,25 @@ jobs:
           fi
 
       - name: Install SteamCMD
-        if: ${{ inputs.dry_run != true && inputs.dry_run != 'true' }}
+        if: ${{ steps.gate.outputs.run == 'true' && inputs.dry_run != true && inputs.dry_run != 'true' }}
         run: .github/scripts/steam-ci.sh install
 
       - name: Restore SteamCMD session
-        if: ${{ inputs.dry_run != true && inputs.dry_run != 'true' }}
+        if: ${{ steps.gate.outputs.run == 'true' && inputs.dry_run != true && inputs.dry_run != 'true' }}
         env:
           STEAM_CONFIG_VDF: ${{ secrets.STEAM_CONFIG_VDF }}
         run: .github/scripts/steam-ci.sh restore-session
 
       - name: Authenticate SteamCMD session
         id: auth
-        if: ${{ inputs.dry_run != true && inputs.dry_run != 'true' }}
+        if: ${{ steps.gate.outputs.run == 'true' && inputs.dry_run != true && inputs.dry_run != 'true' }}
         env:
           STEAM_USERNAME: ${{ secrets.STEAM_USERNAME }}
         run: .github/scripts/steam-ci.sh auth-check
 
       - name: Upload verified Workshop content
         id: upload
-        if: ${{ inputs.dry_run != true && inputs.dry_run != 'true' }}
+        if: ${{ steps.gate.outputs.run == 'true' && inputs.dry_run != true && inputs.dry_run != 'true' }}
         env:
           STEAM_USERNAME: ${{ secrets.STEAM_USERNAME }}
           ZIP_PATH: ${{ steps.verify.outputs.zip_path }}
@@ -237,6 +274,8 @@ jobs:
       - name: Write publish summary
         if: always()
         env:
+          GATE_RUN: ${{ steps.gate.outputs.run }}
+          GATE_MISSING: ${{ steps.gate.outputs.missing }}
           DRY_RUN: ${{ inputs.dry_run }}
           JOB_STATUS: ${{ job.status }}
           TAG: ${{ steps.release.outputs.tag_name }}
@@ -253,6 +292,17 @@ jobs:
           UPLOAD_STATUS: ${{ steps.upload.outputs.upload_status }}
           UPLOAD_DETAIL: ${{ steps.upload.outputs.upload_detail }}
         run: |
+          if [[ "$GATE_RUN" != "true" ]]; then
+            {
+              echo "### Steam Workshop Publish Summary"
+              echo ""
+              echo "| Field | Value |"
+              echo "| --- | --- |"
+              echo "| Outcome | \`skipped (unconfigured)\` |"
+              echo "| Missing config | \`${GATE_MISSING:-unknown}\` |"
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           if [[ "$DRY_RUN" == "true" ]]; then
             outcome="dry-run (no upload attempted)"
           elif [[ "$UPLOAD_STATUS" == "pass" ]]; then
@@ -292,7 +342,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Clean up Steam session and staging
-        if: always()
+        if: always() && steps.gate.outputs.run == 'true'
         run: |
           work_root="${STEAM_WORK_ROOT:-$RUNNER_TEMP/standing-order-job-steam}"
           STEAM_CI_WORK_ROOT="$work_root" .github/scripts/steam-ci.sh cleanup

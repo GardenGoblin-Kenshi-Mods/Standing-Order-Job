@@ -21,7 +21,6 @@ rm -f "$archive" "$contents_sha" "$zip_sha"
 
 python3 - "$mod_root/out" "$package_name" "$archive" "$contents_sha" <<'PYEOF'
 import hashlib
-import os
 import sys
 import zipfile
 from pathlib import Path

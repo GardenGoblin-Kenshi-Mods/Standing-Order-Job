@@ -168,6 +168,7 @@ jobs:
     with:
       release_tag: ${{ needs.resolve-release.outputs.tag_name }}
       dry_run: false
+      skip_if_unconfigured: ${{ inputs.release_tag == '' }}
     secrets: inherit
 
   publish-steam:
@@ -177,4 +178,5 @@ jobs:
     with:
       release_tag: ${{ needs.resolve-release.outputs.tag_name }}
       dry_run: false
+      skip_if_unconfigured: ${{ inputs.release_tag == '' }}
     secrets: inherit
