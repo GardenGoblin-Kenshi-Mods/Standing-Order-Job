@@ -38,6 +38,8 @@ MAX_NEXUS_CHANGELOG_CHARS = 65535
 MAX_DESCRIPTION_CHARS = 8000  # Steam Workshop ISteamUGC::SetItemDescription cap
 STEAM_PUBLISHED_FILE_DETAILS_URL = "https://api.steampowered.com/ISteamRemoteStorage/GetPublishedFileDetails/v1/"
 STEAM_API_TIMEOUT_SECONDS = 15
+NEXUS_API_BASE = "https://api.nexusmods.com/v3"
+NEXUS_API_TIMEOUT_SECONDS = 30
 VALID_UPDATE_DESCRIPTION_MODES: frozenset[str] = frozenset({"auto", "force", "skip"})
 SEMVER_TAG_RE = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)(?:[-+].*)?$")
 SHA256_LINE_RE = re.compile(r"^([0-9a-fA-F]{64})\s+\*?(.+)$")
@@ -561,6 +563,14 @@ def _eval_store_expr(expr: str, ctx: dict[str, str]) -> object:
             fallback_expr = flt[len("default(") : -1].strip()
             if not val:
                 val = _eval_store_expr(fallback_expr, ctx)
+        elif flt.startswith("replace(") and flt.endswith(")"):
+            rep_match = re.fullmatch(
+                r"replace\(\s*(['\"])(.*?)\1\s*,\s*(['\"])(.*?)\3\s*\)",
+                flt,
+            )
+            if not rep_match:
+                raise ValueError(f"Unsupported replace() filter syntax: {flt!r}")
+            val = str(val).replace(rep_match.group(2), rep_match.group(4))
         else:
             raise ValueError(f"Unsupported store template filter: {flt!r}")
 
@@ -904,6 +914,239 @@ def resolve_steam_description_update(
                 return candidate, f"updated (changed vs git tag {prev_tag}, {len(candidate)} chars BBCode; {live_note})"
 
     return candidate, f"updated (no baseline to diff, {len(candidate)} chars BBCode; {live_note})"
+
+
+def markdown_to_nexus_bbcode(md_text: str) -> str:
+    """Convert store-page Markdown into Nexus Mods BBCode."""
+    lines = md_text.replace("\r\n", "\n").replace("\r", "\n").splitlines()
+    out: list[str] = []
+    list_kind: str | None = None  # "list" or "list=1"
+    heading_sizes = {1: 6, 2: 5, 3: 4}
+
+    def close_list() -> None:
+        nonlocal list_kind
+        if list_kind is not None:
+            out.append("[/list]")
+            list_kind = None
+
+    def last_is_heading() -> bool:
+        return bool(out) and bool(re.match(r"^\[size=[4-6]\]\[b\].*\[/b\]\[/size\]$", out[-1]))
+
+    for raw in lines:
+        stripped = raw.strip()
+        if not stripped:
+            close_list()
+            if out and out[-1] != "" and not last_is_heading():
+                out.append("")
+            continue
+
+        h_match = re.match(r"^(#{1,3})\s+(.+)$", stripped)
+        if h_match:
+            close_list()
+            if out and out[-1] != "" and not last_is_heading():
+                out.append("")
+            size = heading_sizes[len(h_match.group(1))]
+            heading = _convert_inline_md_to_bbcode(h_match.group(2).strip())
+            out.append(f"[size={size}][b]{heading}[/b][/size]")
+            continue
+
+        ul_match = re.match(r"^[-*]\s+(.+)$", stripped)
+        if ul_match:
+            if list_kind != "list":
+                close_list()
+                if out and out[-1] == "" and len(out) >= 2 and re.match(r"^\[size=[4-6]\]\[b\].*\[/b\]\[/size\]$", out[-2]):
+                    out.pop()
+                out.append("[list]")
+                list_kind = "list"
+            out.append(f"[*] {_convert_inline_md_to_bbcode(ul_match.group(1).strip())}")
+            continue
+
+        ol_match = re.match(r"^\d+\.\s+(.+)$", stripped)
+        if ol_match:
+            if list_kind != "list=1":
+                close_list()
+                if out and out[-1] == "" and len(out) >= 2 and re.match(r"^\[size=[4-6]\]\[b\].*\[/b\]\[/size\]$", out[-2]):
+                    out.pop()
+                out.append("[list=1]")
+                list_kind = "list=1"
+            out.append(f"[*] {_convert_inline_md_to_bbcode(ol_match.group(1).strip())}")
+            continue
+
+        close_list()
+        out.append(_convert_inline_md_to_bbcode(stripped))
+
+    close_list()
+    return "\n".join(out).strip()
+
+
+def load_nexus_description(
+    nexus_template: Path,
+    copier_answers: Path,
+) -> str:
+    """Render docs/store/nexus.md.jinja from .copier-answers.yml and convert to Nexus Mods BBCode."""
+    if not nexus_template.is_file():
+        raise ValueError(f"Nexus store template does not exist: {nexus_template}")
+    if not copier_answers.is_file():
+        raise ValueError(f"Copier answers file required for nexus_template does not exist: {copier_answers}")
+    answers = parse_simple_yaml(copier_answers.read_text(encoding="utf-8"))
+    rendered_md = render_store_template(nexus_template.read_text(encoding="utf-8"), answers)
+    if not rendered_md:
+        raise ValueError(f"Rendered Nexus store template is empty: {nexus_template}")
+    return markdown_to_nexus_bbcode(rendered_md)
+
+
+def load_nexus_description_at_git_ref(
+    git_dir: Path,
+    ref: str,
+    nexus_template_rel: str,
+    copier_answers_rel: str,
+) -> str | None:
+    """Render Nexus BBCode from docs/store/nexus.md.jinja + .copier-answers.yml at a git ref."""
+    tpl_text = _git_show_text(git_dir, ref, nexus_template_rel)
+    answers_text = _git_show_text(git_dir, ref, copier_answers_rel)
+    if not tpl_text or not answers_text:
+        return None
+    answers = parse_simple_yaml(answers_text)
+    rendered_md = render_store_template(tpl_text, answers)
+    if not rendered_md:
+        return None
+    return markdown_to_nexus_bbcode(rendered_md)
+
+
+def _normalize_nexus_description(text: str) -> str:
+    normalized = text.replace("\r\n", "\n").replace("\r", "\n")
+    return "\n".join(line.rstrip() for line in normalized.splitlines()).strip()
+
+
+def fetch_live_nexus_description(
+    mod_id: str,
+    api_key: str,
+    timeout: int = NEXUS_API_TIMEOUT_SECONDS,
+) -> tuple[str | None, str]:
+    """Fetch the live Nexus Mods page description via v3 API. Never logs HTTP error bodies."""
+    cleaned_id = mod_id.strip()
+    cleaned_key = api_key.strip()
+    if not cleaned_id or not cleaned_key:
+        return None, "Nexus credentials unset"
+
+    encoded_id = urllib.parse.quote(cleaned_id, safe="")
+    url = f"{NEXUS_API_BASE}/mods/{encoded_id}"
+    req = urllib.request.Request(
+        url,
+        headers={
+            "apikey": cleaned_key,
+            "accept": "application/json",
+            "User-Agent": "StandingOrderJob-CI/1.0",
+        },
+        method="GET",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        return None, f"Nexus API HTTP {exc.code}"
+    except (urllib.error.URLError, TimeoutError, ValueError, OSError) as exc:
+        return None, f"Nexus API unavailable ({type(exc).__name__})"
+
+    if not isinstance(payload, dict):
+        return None, "Nexus API returned non-object response"
+    data = payload.get("data") if isinstance(payload.get("data"), dict) else payload
+    live_desc = data.get("description") if isinstance(data, dict) else None
+    if not isinstance(live_desc, str):
+        return None, "Nexus API response missing description field"
+    return live_desc, "ok"
+
+
+def update_nexus_mod_description(
+    mod_id: str,
+    api_key: str,
+    description: str,
+    timeout: int = NEXUS_API_TIMEOUT_SECONDS,
+) -> None:
+    """Update the main Nexus Mods page description via PATCH /v3/mods/{id}. Never logs HTTP error bodies."""
+    cleaned_id = mod_id.strip()
+    cleaned_key = api_key.strip()
+    if not cleaned_id:
+        raise ValueError("NEXUSMODS_MOD_ID is required to update Nexus mod page description.")
+    if not cleaned_key:
+        raise ValueError("NEXUSMODS_API_KEY is required to update Nexus mod page description.")
+    if not description.strip():
+        raise ValueError("Nexus mod page description must not be blank.")
+
+    encoded_id = urllib.parse.quote(cleaned_id, safe="")
+    url = f"{NEXUS_API_BASE}/mods/{encoded_id}"
+    body = json.dumps({"description": description}).encode("utf-8")
+    req = urllib.request.Request(
+        url,
+        data=body,
+        headers={
+            "apikey": cleaned_key,
+            "Content-Type": "application/json",
+            "accept": "application/json",
+            "User-Agent": "StandingOrderJob-CI/1.0",
+        },
+        method="PATCH",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as response:
+            status = getattr(response, "status", 204)
+            if status not in (200, 204):
+                raise RuntimeError(f"Nexus API PATCH returned unexpected HTTP status {status}")
+    except urllib.error.HTTPError as exc:
+        raise RuntimeError(f"Nexus API PATCH HTTP error {exc.code}: {exc.reason}") from exc
+    except urllib.error.URLError as exc:
+        raise RuntimeError(f"Nexus API PATCH network error: {exc.reason}") from exc
+    except TimeoutError as exc:
+        raise RuntimeError(f"Nexus API PATCH timed out after {timeout}s") from exc
+
+
+def resolve_nexus_description_update(
+    mode: str,
+    mod_id: str,
+    api_key: str,
+    tag: str,
+    nexus_template: Path,
+    copier_answers: Path,
+    git_dir: Path | None = None,
+    live_fetcher=fetch_live_nexus_description,
+) -> tuple[str, str]:
+    """Decide whether to PATCH the Nexus mod page description based on auto/force/skip mode."""
+    cleaned_mode = (mode or "auto").strip().lower()
+    if cleaned_mode not in VALID_UPDATE_DESCRIPTION_MODES:
+        raise ValueError(
+            f"Invalid update_description mode {mode!r}; expected one of {sorted(VALID_UPDATE_DESCRIPTION_MODES)}."
+        )
+    if cleaned_mode == "skip":
+        return "", "omitted (update_description=skip)"
+
+    candidate = load_nexus_description(nexus_template=nexus_template, copier_answers=copier_answers)
+    if cleaned_mode == "force":
+        return candidate, f"update required (forced, {len(candidate)} chars BBCode)"
+
+    norm_candidate = _normalize_nexus_description(candidate)
+    live_desc, live_note = live_fetcher(mod_id, api_key)
+    if live_desc is not None:
+        if _normalize_nexus_description(live_desc) == norm_candidate:
+            return "", "unchanged vs live Nexus Mods (skipped)"
+        return candidate, f"update required (changed vs live Nexus Mods, {len(candidate)} chars BBCode)"
+
+    if git_dir is not None and tag.strip():
+        prev_tag = find_previous_release_tag(git_dir, tag)
+        if prev_tag:
+            repo_root = git_dir.resolve()
+            try:
+                tpl_rel = nexus_template.resolve().relative_to(repo_root).as_posix()
+                ans_rel = copier_answers.resolve().relative_to(repo_root).as_posix()
+            except ValueError:
+                tpl_rel = nexus_template.as_posix()
+                ans_rel = copier_answers.as_posix()
+            prev_bbcode = load_nexus_description_at_git_ref(git_dir, prev_tag, tpl_rel, ans_rel)
+            if prev_bbcode is not None:
+                if _normalize_nexus_description(prev_bbcode) == norm_candidate:
+                    return "", f"unchanged vs git tag {prev_tag} (skipped; {live_note})"
+                return candidate, f"update required (changed vs git tag {prev_tag}, {len(candidate)} chars BBCode; {live_note})"
+
+    return candidate, f"update required (no baseline to diff, {len(candidate)} chars BBCode; {live_note})"
 
 
 def build_release_note_url(release_url: str, tag: str) -> str:
@@ -1423,6 +1666,39 @@ def cmd_prepare_release_body(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_sync_nexus_description(args: argparse.Namespace) -> int:
+    try:
+        api_key = os.environ.get("NEXUSMODS_API_KEY", "").strip()
+        candidate, status = resolve_nexus_description_update(
+            mode=args.update_description,
+            mod_id=args.mod_id,
+            api_key=api_key,
+            tag=args.tag,
+            nexus_template=Path(args.nexus_template),
+            copier_answers=Path(args.copier_answers),
+            git_dir=Path(args.git_dir) if args.git_dir else None,
+        )
+        if candidate:
+            if args.dry_run:
+                status = f"dry-run: would sync ({len(candidate)} chars BBCode; {status})"
+            else:
+                update_nexus_mod_description(args.mod_id, api_key, candidate)
+                status = f"updated ({len(candidate)} chars BBCode)"
+        print(f"Nexus Mods page description ({args.update_description}): {status}")
+    except (ValueError, RuntimeError) as exc:
+        print(f"::error::{exc}", file=sys.stderr)
+        return 1
+
+    write_github_output(
+        args.github_output,
+        {
+            "description_status": status,
+            "description_chars": str(len(candidate)),
+        },
+    )
+    return 0
+
+
 def cmd_generate_vdf(args: argparse.Namespace) -> int:
     try:
         changelog = Path(args.changelog_file).read_text(encoding="utf-8") if args.changelog_file else ""
@@ -1519,6 +1795,20 @@ def main(argv: list[str] | None = None) -> int:
     p_body.add_argument("--meitou-json", default="")
     p_body.add_argument("--game-version", default="")
     p_body.set_defaults(func=cmd_prepare_release_body)
+
+    p_ndesc = sub.add_parser(
+        "sync-nexus-description",
+        help="Render docs/store/nexus.md.jinja to BBCode and PATCH Nexus Mods v3 mod page description when changed",
+    )
+    p_ndesc.add_argument("--mod-id", default="")
+    p_ndesc.add_argument("--tag", default="")
+    p_ndesc.add_argument("--nexus-template", required=True)
+    p_ndesc.add_argument("--copier-answers", required=True)
+    p_ndesc.add_argument("--update-description", default="auto", choices=sorted(VALID_UPDATE_DESCRIPTION_MODES))
+    p_ndesc.add_argument("--git-dir", default=".")
+    p_ndesc.add_argument("--dry-run", action="store_true")
+    p_ndesc.add_argument("--github-output", default=os.environ.get("GITHUB_OUTPUT", ""))
+    p_ndesc.set_defaults(func=cmd_sync_nexus_description)
 
     args = parser.parse_args(argv)
     return args.func(args)

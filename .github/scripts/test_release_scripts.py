@@ -710,6 +710,162 @@ class ReleaseArtifactTests(unittest.TestCase):
             ],
         )
 
+    def test_nexus_description_rendering_bbcode_diff_and_patch(self) -> None:
+        import urllib.error
+
+        mod_root = SCRIPTS_DIR.parent.parent
+        bbcode = release_artifact.load_nexus_description(
+            nexus_template=mod_root / "docs" / "store" / "nexus.md.jinja",
+            copier_answers=mod_root / ".copier-answers.yml",
+        )
+        self.assertIn("[size=5][b]Description[/b][/size]", bbcode)
+        self.assertIn("[size=4][b]Mod Manager (Vortex / MO2 / Amethyst)[/b][/size]", bbcode)
+        self.assertIn("[list=1]", bbcode)
+        self.assertIn("[list]", bbcode)
+        self.assertIn("[url=https://github.com/GardenGoblin-Kenshi-Mods/Standing-Order-Job]", bbcode)
+        self.assertIn("(latest version)", bbcode)
+        self.assertIn("archive files on Nexus Mods or GitHub Releases.", bbcode)
+        self.assertNotIn("[olist]", bbcode)
+        self.assertNotIn("[h2]", bbcode)
+        self.assertNotIn(">=0.24.0", bbcode)
+        self.assertNotIn("{{", bbcode)
+        self.assertNotIn("{%", bbcode)
+        self.assertNotIn("## ", bbcode)
+        self.assertNotIn("](https://", bbcode)
+
+        # Auto diff against live Nexus description & git-tag fallback.
+        with tempfile.TemporaryDirectory() as tmp:
+            repo_dir = Path(tmp)
+            subprocess.run(["git", "init", "-q"], cwd=repo_dir, check=True)
+            subprocess.run(["git", "config", "user.email", "test@example.com"], cwd=repo_dir, check=True)
+            subprocess.run(["git", "config", "user.name", "Test"], cwd=repo_dir, check=True)
+            tpl_path = repo_dir / "docs" / "store" / "nexus.md.jinja"
+            tpl_path.parent.mkdir(parents=True)
+            ans_path = repo_dir / ".copier-answers.yml"
+
+            tpl_path.write_text("## Description\n\n{{ description | trim | replace('`', '') }}\n", encoding="utf-8")
+            ans_path.write_text("description: Version `one` text.\n", encoding="utf-8")
+            subprocess.run(["git", "add", "."], cwd=repo_dir, check=True)
+            subprocess.run(["git", "commit", "-q", "-m", "v0.1.0"], cwd=repo_dir, check=True)
+            subprocess.run(["git", "tag", "v0.1.0"], cwd=repo_dir, check=True)
+
+            expected = "[size=5][b]Description[/b][/size]\nVersion one text."
+            desc_same, status_same = release_artifact.resolve_nexus_description_update(
+                mode="auto",
+                mod_id="3161095932164",
+                api_key="secret",
+                tag="v0.1.1",
+                nexus_template=tpl_path,
+                copier_answers=ans_path,
+                git_dir=repo_dir,
+                live_fetcher=lambda _id, _k: (expected + "\r\n", "ok"),
+            )
+            self.assertEqual(desc_same, "")
+            self.assertIn("unchanged vs live Nexus Mods", status_same)
+
+            desc_diff, status_diff = release_artifact.resolve_nexus_description_update(
+                mode="auto",
+                mod_id="3161095932164",
+                api_key="secret",
+                tag="v0.1.1",
+                nexus_template=tpl_path,
+                copier_answers=ans_path,
+                git_dir=repo_dir,
+                live_fetcher=lambda _id, _k: ("[size=5][b]Description[/b][/size]\nOld text.", "ok"),
+            )
+            self.assertEqual(desc_diff, expected)
+            self.assertIn("changed vs live Nexus Mods", status_diff)
+
+            # Fallback to git tag v0.1.0 when live API is unavailable.
+            desc_git_same, status_git_same = release_artifact.resolve_nexus_description_update(
+                mode="auto",
+                mod_id="3161095932164",
+                api_key="",
+                tag="v0.1.1",
+                nexus_template=tpl_path,
+                copier_answers=ans_path,
+                git_dir=repo_dir,
+                live_fetcher=lambda _id, _k: (None, "Nexus credentials unset"),
+            )
+            self.assertEqual(desc_git_same, "")
+            self.assertIn("unchanged vs git tag v0.1.0", status_git_same)
+
+            ans_path.write_text("description: Updated nexus description.\n", encoding="utf-8")
+            desc_git_diff, status_git_diff = release_artifact.resolve_nexus_description_update(
+                mode="auto",
+                mod_id="3161095932164",
+                api_key="",
+                tag="v0.1.1",
+                nexus_template=tpl_path,
+                copier_answers=ans_path,
+                git_dir=repo_dir,
+                live_fetcher=lambda _id, _k: (None, "Nexus credentials unset"),
+            )
+            self.assertIn("Updated nexus description.", desc_git_diff)
+            self.assertIn("changed vs git tag v0.1.0", status_git_diff)
+
+            desc_skip, _ = release_artifact.resolve_nexus_description_update(
+                mode="skip",
+                mod_id="3161095932164",
+                api_key="secret",
+                tag="v0.1.1",
+                nexus_template=tpl_path,
+                copier_answers=ans_path,
+            )
+            self.assertEqual(desc_skip, "")
+
+            desc_force, status_force = release_artifact.resolve_nexus_description_update(
+                mode="force",
+                mod_id="3161095932164",
+                api_key="secret",
+                tag="v0.1.1",
+                nexus_template=tpl_path,
+                copier_answers=ans_path,
+                live_fetcher=lambda _id, _k: ("anything", "ok"),
+            )
+            self.assertIn("Updated nexus description.", desc_force)
+            self.assertIn("forced", status_force)
+
+        # Verify PATCH /v3/mods/{id} request shape and no error-body leakage.
+        captured = {}
+
+        class _FakePatchResponse:
+            status = 204
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+        def fake_urlopen(req, timeout=0):
+            captured["url"] = req.full_url
+            captured["method"] = req.get_method()
+            captured["headers"] = {k.lower(): v for k, v in req.header_items()}
+            captured["body"] = json.loads(req.data.decode("utf-8"))
+            return _FakePatchResponse()
+
+        with mock.patch("urllib.request.urlopen", side_effect=fake_urlopen):
+            release_artifact.update_nexus_mod_description("3161095932164", "  my-key\n", "[b]Hello[/b]")
+        self.assertEqual(captured["url"], "https://api.nexusmods.com/v3/mods/3161095932164")
+        self.assertEqual(captured["method"], "PATCH")
+        self.assertEqual(captured["headers"]["apikey"], "my-key")
+        self.assertEqual(captured["headers"]["content-type"], "application/json")
+        self.assertEqual(captured["body"], {"description": "[b]Hello[/b]"})
+
+        err = urllib.error.HTTPError(
+            url="https://api.nexusmods.com/v3/mods/3161095932164",
+            code=403,
+            msg="Forbidden",
+            hdrs={},
+            fp=io.BytesIO(b'{"secret":"DO_NOT_LEAK"}'),
+        )
+        with mock.patch("urllib.request.urlopen", side_effect=err):
+            with self.assertRaises(RuntimeError) as ctx:
+                release_artifact.update_nexus_mod_description("3161095932164", "my-key", "[b]Hello[/b]")
+        self.assertEqual(str(ctx.exception), "Nexus API PATCH HTTP error 403: Forbidden")
+        self.assertNotIn("DO_NOT_LEAK", str(ctx.exception))
+
 
 class NexusPreflightTests(unittest.TestCase):
     def test_extract_web_mod_id_handles_v3_and_game_scoped_ids(self) -> None:

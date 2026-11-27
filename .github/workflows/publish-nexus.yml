@@ -27,6 +27,11 @@ on:
         required: false
         type: boolean
         default: true
+      update_description:
+        description: "Mod page description sync mode: auto (update only when changed), force (always update), or skip (never update)"
+        required: false
+        type: string
+        default: "auto"
   workflow_dispatch:
     inputs:
       release_tag:
@@ -58,6 +63,15 @@ on:
         required: false
         type: boolean
         default: true
+      update_description:
+        description: "Mod page description sync mode: auto (update only when changed), force (always update), or skip (never update)"
+        required: false
+        type: choice
+        default: auto
+        options:
+          - auto
+          - force
+          - skip
 
 permissions:
   contents: read
@@ -209,6 +223,28 @@ jobs:
           primary_mod_manager_download: ${{ (inputs.category || 'main') == 'main' }}
           allow_mod_manager_download: true
 
+      - name: Sync Nexus mod page description
+        id: desc
+        env:
+          DRY_RUN: ${{ inputs.dry_run }}
+          NEXUS_MOD_ID: ${{ vars.NEXUSMODS_MOD_ID }}
+          NEXUSMODS_API_KEY: ${{ secrets.NEXUSMODS_API_KEY }}
+          TAG: ${{ steps.release.outputs.tag_name }}
+          UPDATE_DESCRIPTION: ${{ inputs.update_description || 'auto' }}
+        run: |
+          args=(
+            --mod-id "$NEXUS_MOD_ID"
+            --tag "$TAG"
+            --nexus-template docs/store/nexus.md.jinja
+            --copier-answers .copier-answers.yml
+            --update-description "$UPDATE_DESCRIPTION"
+            --git-dir .
+          )
+          if [[ "$DRY_RUN" == "true" ]]; then
+            args+=(--dry-run)
+          fi
+          python3 .github/scripts/release_artifact.py sync-nexus-description "${args[@]}"
+
       - name: Write publish summary
         if: always()
         env:
@@ -227,6 +263,7 @@ jobs:
           WEB_MOD_ID: ${{ steps.preflight.outputs.web_mod_id }}
           PREFLIGHT_STATUS: ${{ steps.preflight.outputs.preflight_status }}
           PREFLIGHT_DETAIL: ${{ steps.preflight.outputs.preflight_detail }}
+          DESCRIPTION_STATUS: ${{ steps.desc.outputs.description_status }}
           UPLOAD_OUTCOME: ${{ steps.upload.outcome }}
           UPLOAD_VERSION_ID: ${{ steps.upload.outputs.version_id }}
         run: |
@@ -251,6 +288,9 @@ jobs:
             echo "| Version | \`${VERSION:-<unverified>}\` (Meitou \`${GAME_VERSION:-<unknown>}\`) |"
             echo "| Nexus target | mod \`${MOD_ID:-<unset>}\`, file \`${FILE_ID:-<unset>}\`, category \`$CATEGORY\` |"
             echo "| Duplicate-version preflight | \`${PREFLIGHT_STATUS:-not-run}\` — ${PREFLIGHT_DETAIL:-not run} |"
+            if [[ -n "$DESCRIPTION_STATUS" ]]; then
+              echo "| Mod page description | \`${DESCRIPTION_STATUS}\` |"
+            fi
             if [[ -n "$UPLOAD_VERSION_ID" ]]; then
               echo "| Uploaded Nexus version ID | \`$UPLOAD_VERSION_ID\` |"
             fi
