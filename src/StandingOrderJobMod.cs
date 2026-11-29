@@ -15,10 +15,7 @@ public sealed class StandingOrderJobMod : IMod
         var bridge = new SettingsBridge(settings);
         group.Changed += _ => bridge.MarkDirty();
 
-        context.AddTranslations("fr", new Dictionary<string, string>
-        {
-            [StandHereTypes.JobName] = "Rester ici",
-        });
+        context.AddTranslations("standing-order-job");
 
         context.AddJobType(StandHereTypes.JobType, StandHereTypes.JobName);
         context.AddSystem("stand-here", _ => new StandHereSystem(bridge, log), SystemAnchor.AfterPart(StandardParts.Player));
