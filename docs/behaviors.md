@@ -74,6 +74,12 @@ This document is the authoritative **BDD North Star** for `Standing Order Job`: 
   - Returning within range, increasing `Max return distance (m)`, or setting it to `0` (`unlimited`) resumes `Stand Here` automatically.
   - Changes on the Mods page drain thread-safely through `SettingsBridge` at the start of serial `Inputs` and call `DecisionSystem.Request` in deterministic `LastingId.Value` order for loaded assigned characters.
 
+### `B-09` Mod localization (gettext catalogs for all supported Kenshi languages)
+
+- **Given** Meitou runs in any supported Kenshi language (`de_DE`, `es_ES`, `fr_FR`, `it_IT`, `ja_JP`, `ko_KR`, `pt_BR`, `ru_RU`, `zh_CN`, or their language-code prefixes) and the packaged mod ships `locale/<lang>/LC_MESSAGES/standing-order-job.po`,
+- **When** `StandingOrderJobMod.Initialize` calls `context.AddTranslations("standing-order-job")` and registers settings and `StandHereUi`,
+- **Then** the matching gettext catalog loads without hijacking the game-wide language (`GameLanguage.Detect` ignores non-`main.mo` domains), `UiHost.CharacterMenuVerbs` presents the localized right-click menu verb while keeping `StandHereCommand` enqueue behavior unchanged, and the Mods-page setting subgroup, label, and hint resolve through `ModTranslations`; `en_GB` and unsupported locales fall back cleanly to English (`Stand Here`). *(Propagation to the Jobs panel row label is a known upstream Meitou limitation.)*
+
 ---
 
 ## Settings & defaults
@@ -96,6 +102,7 @@ Registered in `StandHereSettings` via `context.AddSettings` (persisted by Meitou
 | `B-05`, `B-06` | `OutOfRangeSkips...`, `RemovingStandHereJobPrunesPointAndCancelsLingeringWalk` | — | `mod-check` | Interrupt/resume across combat & incapacity, list priority vs Medic above/below, job removal cancels ghost walk |
 | `B-07` | `SaveReloadRoundTripRestoresStandPointAndResumesHolding`, `UnloadedCharacterPointSurvives...`, `ReadRejectsInvalidFormats...`, `StateHash...`, `RepeatedHeadlessRuns...` | — | `mod-check` | Unloaded-zone retention, save/load round-trip (`SaveFormat = 1`), `MEITOU_STANDING_ORDER_JOB_DEBUG=1` trace check |
 | `B-08` | `StandHereTypesTests`, `SettingsBridgeTests`, `OutOfRangeSkipsWithoutDisablingJobsLetsLowerJobRunAndResumesWhenRangeIncreasesOrZeroUnlimited` | — | `mod-check` | Character beyond `Max return distance (m)` skips `Stand Here` without disabling `Jobs`, resumes on return; `0` allows map-wide return |
+| `B-09` | `StandHereLocalizationTests` (`EveryNonEnglishKenshiSteamLanguageHasCatalogAndTranslations`, `ModTranslationsLoadsCatalogForAllSupportedKenshiLocales`, `ModInitializationTranslatesCharacterMenuVerbAndSettingsForSupportedLocales`) | `release_artifact.py` ZIP/contents manifest check | — | Hold-right-click menu verb and Mods-page setting text localize across all 9 non-English Kenshi locales and fall back to English for `en_GB` |
 
 ---
 

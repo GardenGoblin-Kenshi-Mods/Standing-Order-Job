@@ -1,0 +1,18 @@
+# Standing Order Job — Simplified Chinese localization.
+# Machine-translated; native-speaker corrections are welcome.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: zh_CN\n"
+
+msgid "Stand Here"
+msgstr "站在这里"
+
+msgid "Return distance"
+msgstr "返回距离"
+
+msgid "Max return distance (m)"
+msgstr "最大返回距离 (米)"
+
+msgid "Maximum distance (in metres) a character will walk back to their Stand Here point. Beyond this range, Stand Here is skipped (leaving Jobs on) until the character returns within range. 0 = unlimited; 652 matches Meitou's vanilla job range."
+msgstr "角色步行返回“站在这里”位置的最大距离（米）。超出此范围时将跳过“站在这里”（保持工作开启），直到角色重新回到范围内。0 = 无限制；652 与 Meitou 原版工作范围一致。"

@@ -1,0 +1,18 @@
+# Standing Order Job — Russian localization.
+# Machine-translated; native-speaker corrections are welcome.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: ru\n"
+
+msgid "Stand Here"
+msgstr "Стоять здесь"
+
+msgid "Return distance"
+msgstr "Дистанция возврата"
+
+msgid "Max return distance (m)"
+msgstr "Макс. дистанция возврата (м)"
+
+msgid "Maximum distance (in metres) a character will walk back to their Stand Here point. Beyond this range, Stand Here is skipped (leaving Jobs on) until the character returns within range. 0 = unlimited; 652 matches Meitou's vanilla job range."
+msgstr "Максимальное расстояние (в метрах), с которого персонаж вернётся к точке «Стоять здесь». За пределами этой дистанции «Стоять здесь» пропускается (не отключая Задачи), пока персонаж снова не окажется в пределах досягаемости. 0 = без ограничений; 652 соответствует стандартной дистанции задач Meitou."

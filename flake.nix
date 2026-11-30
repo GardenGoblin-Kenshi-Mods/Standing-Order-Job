@@ -51,6 +51,7 @@
             root = ./.;
             fileset = lib.fileset.unions [
               ./src
+              (lib.fileset.maybeMissing ./locale)
               ./tools
               ./meitou.json
               ./version.txt
@@ -140,6 +141,9 @@ EOF
                   -- "$out_pkg/${packageName}.mod"
 
                 cp "$mod_root/meitou.json" "$out_pkg/meitou.json"
+                if [[ -d "$mod_root/locale" ]]; then
+                  cp -R "$mod_root/locale" "$out_pkg/locale"
+                fi
                 cp "$mod_root/src/bin/Release/net11.0/${packageName}.dll" "$out_pkg/${packageName}.dll"
 
                 bash "$mod_root/tools/archive-package.sh" >/dev/null

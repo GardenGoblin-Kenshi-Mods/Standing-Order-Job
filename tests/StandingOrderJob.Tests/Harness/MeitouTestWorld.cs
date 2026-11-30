@@ -38,7 +38,8 @@ public sealed class MeitouTestWorld : IDisposable
         Action<SimulationExtensions>? configureExtensions = null,
         IEnumerable<ITickSystem>? modSystems = null,
         int capacity = 32,
-        ulong seed = 1)
+        ulong seed = 1,
+        bool publishSnapshots = false)
     {
         var walkability = new FlatWalkability();
         _paths = new PathService(walkability, synchronous: true);
@@ -56,7 +57,7 @@ public sealed class MeitouTestWorld : IDisposable
         {
             Seed = seed,
             Threads = 1,
-            PublishSnapshots = false,
+            PublishSnapshots = publishSnapshots,
         };
         World = new World(settings, walkability, systems, new CharacterTable(capacity));
         World.Squads.Add(new Squad { Id = 1, TemplateId = "test-player-squad", Faction = 0, Name = "Player Squad" });

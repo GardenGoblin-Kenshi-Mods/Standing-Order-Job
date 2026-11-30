@@ -1,0 +1,18 @@
+# Standing Order Job — German localization.
+# Machine-translated; native-speaker corrections are welcome.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: de\n"
+
+msgid "Stand Here"
+msgstr "Hier stehen"
+
+msgid "Return distance"
+msgstr "Rückkehrdistanz"
+
+msgid "Max return distance (m)"
+msgstr "Max. Rückkehrdistanz (m)"
+
+msgid "Maximum distance (in metres) a character will walk back to their Stand Here point. Beyond this range, Stand Here is skipped (leaving Jobs on) until the character returns within range. 0 = unlimited; 652 matches Meitou's vanilla job range."
+msgstr "Maximale Entfernung (in Metern), die ein Charakter zu seinem Punkt „Hier stehen“ zurückläuft. Außerhalb dieser Reichweite wird „Hier stehen“ übersprungen (Aufgaben bleiben aktiv), bis der Charakter wieder in Reichweite ist. 0 = unbegrenzt; 652 entspricht Meitous Vanilla-Aufgabenreichweite."

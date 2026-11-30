@@ -9,6 +9,16 @@
 
 This is a **[Meitou Client](https://github.com/VlcekM/MeitouClient)** C# code mod for Kenshi (it does not run on vanilla Kenshi or RE_Kenshi).
 
+## Requirements
+
+- **[Meitou Client](https://github.com/VlcekM/MeitouClient)** (latest version) — **required**. This mod uses the Meitou Client C# modding API and will not load in vanilla Kenshi or via RE_Kenshi. For compatibility with older versions of Meitou Client, check the archive files on Nexus Mods or GitHub Releases.
+{%- if readme_requirements | trim %}
+{%- if (readme_requirements | trim).startswith('#') %}
+
+{% endif %}
+{{ readme_requirements | trim | replace('`', '') }}
+{%- endif %}
+
 ## Installation instructions
 
 ### Mod Manager (Vortex / MO2 / Amethyst)
@@ -30,21 +40,21 @@ Disable {{ assembly_name }}.mod in **Meitou Launcher** and remove the {{ assembl
 ## Main features
 
 {{ readme_features | trim | replace('`', '') }}
-
-## Requirements
-
-- **[Meitou Client](https://github.com/VlcekM/MeitouClient)** (latest version) — **required**. This mod uses the Meitou Client C# modding API and will not load in vanilla Kenshi or via RE_Kenshi. For compatibility with older versions of Meitou Client, check the archive files on Nexus Mods or GitHub Releases.
-{%- if readme_requirements | trim %}
-{%- if (readme_requirements | trim).startswith('#') %}
-
-{% endif %}
-{{ readme_requirements | trim | replace('`', '') }}
-{%- endif %}
 {%- if repo_url | trim %}
 
 ## Issues/Incompatibility
 
 Please report bugs, incompatibilities, or other issues on the [GitHub Issues]({{ (repo_url | trim).rstrip('/') }}/issues) page. Issues posted on Nexus Mods or Steam Workshop may be overlooked.
+{%- endif %}
+{%- if readme_languages | default('') | trim %}
+
+## Languages
+
+Initial non-English language support is AI-generated to prioritize accessibility.{% if repo_url | trim %} If you spot a mistranslation or want to improve a locale, please open a [GitHub Issue]({{ (repo_url | trim).rstrip('/') }}/issues) or [Pull Request]({{ (repo_url | trim).rstrip('/') }}/pulls) so we can replace machine translations with community translations (contributors are credited with their GitHub @handle below).{% endif %}
+
+{{ readme_languages | trim | replace('`', '') }}
+{%- endif %}
+{%- if repo_url | trim %}
 
 ## Security & build verification
 
@@ -53,7 +63,7 @@ Meitou code mods run compiled C# inside the game process; third-party code mods 
 
 ## AI disclosure
 
-This mod is designed, architected, and reviewed by me, but much of the code is AI-generated. Documentation and supporting development tools also contain AI-generated content. **This mod does not contain any AI generated art, models, prose, or audio.**{% if repo_url | trim %} [Read the full AI disclosure on GitHub]({{ (repo_url | trim).rstrip('/') }}#ai-disclosure).{% endif %}
+This mod is designed, architected, and reviewed by me, but much of the code is AI-generated. Documentation, supporting development tools, and initial language translations (provided to prioritize accessibility while welcoming community translations) also contain AI-generated content. **This mod does not contain any AI generated art, models, prose, or audio.**{% if repo_url | trim %} [Read the full AI disclosure on GitHub]({{ (repo_url | trim).rstrip('/') }}#ai-disclosure).{% endif %}
 
 ## License
 

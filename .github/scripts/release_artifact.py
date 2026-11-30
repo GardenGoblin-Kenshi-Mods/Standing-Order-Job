@@ -24,7 +24,19 @@ PACKAGE_NAME = "StandingOrderJob"
 DISPLAY_NAME = "Standing Order Job"
 KENSHI_APP_ID = "233860"
 REPO_URL = "https://github.com/GardenGoblin-Kenshi-Mods/Standing-Order-Job"
-EXTRA_ARCHIVE_FILES: frozenset[str] = frozenset()
+EXTRA_ARCHIVE_FILES: frozenset[str] = frozenset(
+    {
+        f"{PACKAGE_NAME}/locale/de/LC_MESSAGES/standing-order-job.po",
+        f"{PACKAGE_NAME}/locale/es/LC_MESSAGES/standing-order-job.po",
+        f"{PACKAGE_NAME}/locale/fr/LC_MESSAGES/standing-order-job.po",
+        f"{PACKAGE_NAME}/locale/it/LC_MESSAGES/standing-order-job.po",
+        f"{PACKAGE_NAME}/locale/ja/LC_MESSAGES/standing-order-job.po",
+        f"{PACKAGE_NAME}/locale/ko/LC_MESSAGES/standing-order-job.po",
+        f"{PACKAGE_NAME}/locale/pt_BR/LC_MESSAGES/standing-order-job.po",
+        f"{PACKAGE_NAME}/locale/ru/LC_MESSAGES/standing-order-job.po",
+        f"{PACKAGE_NAME}/locale/zh_CN/LC_MESSAGES/standing-order-job.po",
+    }
+)
 REQUIRED_ARCHIVE_FILES: frozenset[str] = frozenset(
     {
         f"{PACKAGE_NAME}/{PACKAGE_NAME}.dll",
@@ -111,9 +123,12 @@ def validate_zip_entries(zip_path: Path) -> list[zipfile.ZipInfo]:
                 raise ValueError(f"ZIP contains path traversal entry: {name!r}")
 
             if info.is_dir():
-                allowed_dirs = {PACKAGE_NAME} | {
-                    posixpath.dirname(rel) for rel in REQUIRED_ARCHIVE_FILES if "/" in rel
-                }
+                allowed_dirs = {PACKAGE_NAME}
+                for rel in REQUIRED_ARCHIVE_FILES:
+                    parent = posixpath.dirname(rel)
+                    while parent and parent not in allowed_dirs:
+                        allowed_dirs.add(parent)
+                        parent = posixpath.dirname(parent)
                 if normalized not in allowed_dirs:
                     raise ValueError(f"ZIP contains unexpected directory entry: {name!r}")
                 continue

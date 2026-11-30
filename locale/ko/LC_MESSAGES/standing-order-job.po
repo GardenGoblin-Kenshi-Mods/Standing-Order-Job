@@ -1,0 +1,18 @@
+# Standing Order Job — Korean localization.
+# Machine-translated; native-speaker corrections are welcome.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: ko\n"
+
+msgid "Stand Here"
+msgstr "여기에 서기"
+
+msgid "Return distance"
+msgstr "복귀 거리"
+
+msgid "Max return distance (m)"
+msgstr "최대 복귀 거리 (m)"
+
+msgid "Maximum distance (in metres) a character will walk back to their Stand Here point. Beyond this range, Stand Here is skipped (leaving Jobs on) until the character returns within range. 0 = unlimited; 652 matches Meitou's vanilla job range."
+msgstr "캐릭터가 '여기에 서기' 지점으로 돌아가는 최대 거리(미터)입니다. 이 범위를 벗어나면 작업(Jobs)을 켠 상태로 '여기에 서기'를 건너뛰고, 범위 안으로 돌아오면 다시 실행됩니다. 0 = 무제한, 652는 Meitou 기본 작업 범위와 같습니다."

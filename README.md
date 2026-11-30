@@ -20,23 +20,38 @@ Pin squadmates to a spot and keep them there. Useful for gate guards and wall ar
 
 ![Hold right-click menu on a selected squadmate showing Stand Here, with the assigned Stand Here job in the Jobs panel](assets/screenshots/standing_order_context_menu.png)
 
+## Requirements
+
+- **[Meitou Client](https://github.com/VlcekM/MeitouClient)** (latest version; for older Meitou Client compatibility versions, see GitHub Releases)
+
 ## Installation
 
 1. Download the latest `StandingOrderJob-<version>.zip` archive from [GitHub Releases](https://github.com/GardenGoblin-Kenshi-Mods/Standing-Order-Job/releases/latest).
-2. Extract the archive to get the `StandingOrderJob/` folder (containing `StandingOrderJob.mod`, `meitou.json`, and `StandingOrderJob.dll`).
+2. Extract the archive to get the `StandingOrderJob/` folder (containing `StandingOrderJob.mod`, `meitou.json`, `StandingOrderJob.dll`, and `locale/`).
 3. Verify the SHA-256 checksums and provenance attestations of the downloaded `StandingOrderJob-<version>.zip` and extracted `StandingOrderJob/StandingOrderJob.dll`, `StandingOrderJob/StandingOrderJob.mod`, and `StandingOrderJob/meitou.json` against the **Build provenance & checksums** section in the release notes (see [Build Transparency & Verification](#build-transparency--verification) below).
 4. Move or symlink the `StandingOrderJob/` folder into your Kenshi `mods/` directory (used by Meitou Client) so the final path is `<Kenshi>/mods/StandingOrderJob/StandingOrderJob.mod`:
    - **Linux / macOS symlink:** `ln -s /path/to/StandingOrderJob "<Kenshi>/mods/StandingOrderJob"`
    - **Windows symlink (PowerShell):** `New-Item -ItemType SymbolicLink -Path "<Kenshi>\mods\StandingOrderJob" -Target "C:\path\to\StandingOrderJob"`
 5. Enable `StandingOrderJob.mod` in the Meitou Launcher (or add `StandingOrderJob.mod` to `<Kenshi>/data/mods.cfg`) and launch Meitou Client.
 
-## Requirements
-
-- **[Meitou Client](https://github.com/VlcekM/MeitouClient)** (latest version; for older Meitou Client compatibility versions, see GitHub Releases)
-
 ## Issues/Incompatibility
 
 Please report bugs, incompatibilities, or other issues on the [GitHub Issues](https://github.com/GardenGoblin-Kenshi-Mods/Standing-Order-Job/issues) page. Issues posted on Nexus Mods or Steam Workshop may be overlooked.
+
+## Languages
+
+Initial non-English language support is AI-generated to prioritize accessibility. If you spot a mistranslation or want to improve a locale, please open a [GitHub Issue](https://github.com/GardenGoblin-Kenshi-Mods/Standing-Order-Job/issues) or [Pull Request](https://github.com/GardenGoblin-Kenshi-Mods/Standing-Order-Job/pulls) so we can replace machine translations with community translations (contributors are credited with their GitHub `@handle` below):
+
+- English (Default)
+- Chinese (Simplified) (AI)
+- French (AI)
+- German (AI)
+- Italian (AI)
+- Japanese (AI)
+- Korean (AI)
+- Portuguese (Brazil) (AI)
+- Russian (AI)
+- Spanish (AI)
 
 ## Build Transparency & Verification
 
@@ -94,7 +109,7 @@ The verification script compares locally built artifacts against the published r
 
 ## AI disclosure
 
-This mod is designed, architected, and reviewed by me, but much of the code is AI-generated. Documentation and supporting development tools also contain AI-generated content. <u>**This mod does not contain any AI generated art, models, prose, or audio.**</u>
+This mod is designed, architected, and reviewed by me, but much of the code is AI-generated. Documentation, supporting development tools, and initial language translations (provided to prioritize accessibility while welcoming community translations) also contain AI-generated content. <u>**This mod does not contain any AI generated art, models, prose, or audio.**</u>
 
 I respect the strong feelings surrounding AI and deeply share the concerns about its impact on artists, workers, communities, and the environment. These are important issues that require meaningful action; I encourage those who feel strongly about these issues to push for protections and accountability through their communities, local, and national governments.
 

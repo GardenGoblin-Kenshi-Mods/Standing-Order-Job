@@ -12,6 +12,9 @@ static class StandHereTypes
 
     public const string JobName = "Stand Here";
 
+    /// <summary>Gettext catalog domain loaded from <c>locale/&lt;lang&gt;/LC_MESSAGES/standing-order-job.{mo,po}</c>.</summary>
+    public const string TranslationDomain = "standing-order-job";
+
     /// <summary>Horizontal metres: treat the character as holding the stand point.</summary>
     public const float NearRadius = 1.5f;
 

@@ -1,0 +1,18 @@
+# Standing Order Job — Japanese localization.
+# Machine-translated; native-speaker corrections are welcome.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: ja\n"
+
+msgid "Stand Here"
+msgstr "ここに立つ"
+
+msgid "Return distance"
+msgstr "帰還距離"
+
+msgid "Max return distance (m)"
+msgstr "最大帰還距離 (m)"
+
+msgid "Maximum distance (in metres) a character will walk back to their Stand Here point. Beyond this range, Stand Here is skipped (leaving Jobs on) until the character returns within range. 0 = unlimited; 652 matches Meitou's vanilla job range."
+msgstr "キャラクターが「ここに立つ」地点へ戻る最大距離（メートル）。この範囲外では（仕事をオンのまま）「ここに立つ」がスキップされ、範囲内に戻ると再開されます。0 = 無制限、652 は Meitou のバニラ仕事範囲と一致します。"

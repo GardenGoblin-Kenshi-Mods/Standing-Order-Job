@@ -1,0 +1,18 @@
+# Standing Order Job — Italian localization.
+# Machine-translated; native-speaker corrections are welcome.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: it\n"
+
+msgid "Stand Here"
+msgstr "Resta qui"
+
+msgid "Return distance"
+msgstr "Distanza di ritorno"
+
+msgid "Max return distance (m)"
+msgstr "Distanza massima di ritorno (m)"
+
+msgid "Maximum distance (in metres) a character will walk back to their Stand Here point. Beyond this range, Stand Here is skipped (leaving Jobs on) until the character returns within range. 0 = unlimited; 652 matches Meitou's vanilla job range."
+msgstr "Distanza massima (in metri) che un personaggio percorrerà per tornare al proprio punto Resta qui. Oltre questo raggio, Resta qui viene saltato (lasciando Lavori attivo) finché il personaggio non rientra nel raggio. 0 = illimitata; 652 corrisponde al raggio dei lavori vanilla di Meitou."
