@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.4](https://github.com/GardenGoblin-Kenshi-Mods/Standing-Order-Job/compare/v0.1.3...v0.1.4) (2026-11-30)
+
+
+### Features
+
+* add localization for all supported Kenshi languages ([4b31527](https://github.com/GardenGoblin-Kenshi-Mods/Standing-Order-Job/commit/4b315272ce0ff6691621d3aa5536c4f255c5beb0))
+* **ci:** auto-sync Nexus Mods page description from docs/store/nexus.md.jinja ([0afcb2c](https://github.com/GardenGoblin-Kenshi-Mods/Standing-Order-Job/commit/0afcb2cc241a862938a6e003908990925e1bf3c2))
+
 ## [0.1.3](https://github.com/GardenGoblin-Kenshi-Mods/Standing-Order-Job/compare/v0.1.2...v0.1.3) (2026-11-27)
 
 
