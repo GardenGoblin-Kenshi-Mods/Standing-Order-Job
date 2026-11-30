@@ -48,16 +48,15 @@ readme_features: '- Adds `Stand Here` to a player character''s hold-right-click 
 
     '
 readme_languages: |-
-    - English (Default)
-    - Chinese (Simplified) (AI)
-    - French (AI)
-    - German (AI)
-    - Italian (AI)
-    - Japanese (AI)
-    - Korean (AI)
-    - Portuguese (Brazil) (AI)
-    - Russian (AI)
-    - Spanish (AI)
+    - Chinese (Simplified)/简体中文 (AI)
+    - French/Français (AI)
+    - German/Deutsch (AI)
+    - Italian/Italiano (AI)
+    - Japanese/日本語 (AI)
+    - Korean/한국어 (AI)
+    - Portuguese (Brazil)/Português (Brasil) (AI)
+    - Russian/Русский (AI)
+    - Spanish/Español (AI)
 readme_requirements: ''
 readme_screenshots: '![Hold right-click menu on a selected squadmate showing Stand
     Here, with the assigned Stand Here job in the Jobs panel](assets/screenshots/standing_order_context_menu.png)

@@ -42,16 +42,15 @@ Please report bugs, incompatibilities, or other issues on the [GitHub Issues](ht
 
 Initial non-English language support is AI-generated to prioritize accessibility. If you spot a mistranslation or want to improve a locale, please open a [GitHub Issue](https://github.com/GardenGoblin-Kenshi-Mods/Standing-Order-Job/issues) or [Pull Request](https://github.com/GardenGoblin-Kenshi-Mods/Standing-Order-Job/pulls) so we can replace machine translations with community translations (contributors are credited with their GitHub `@handle` below):
 
-- English (Default)
-- Chinese (Simplified) (AI)
-- French (AI)
-- German (AI)
-- Italian (AI)
-- Japanese (AI)
-- Korean (AI)
-- Portuguese (Brazil) (AI)
-- Russian (AI)
-- Spanish (AI)
+- Chinese (Simplified)/简体中文 (AI)
+- French/Français (AI)
+- German/Deutsch (AI)
+- Italian/Italiano (AI)
+- Japanese/日本語 (AI)
+- Korean/한국어 (AI)
+- Portuguese (Brazil)/Português (Brasil) (AI)
+- Russian/Русский (AI)
+- Spanish/Español (AI)
 
 ## Build Transparency & Verification
 
@@ -112,8 +111,6 @@ The verification script compares locally built artifacts against the published r
 This mod is designed, architected, and reviewed by me, but much of the code is AI-generated. Documentation, supporting development tools, and initial language translations (provided to prioritize accessibility while welcoming community translations) also contain AI-generated content. <u>**This mod does not contain any AI generated art, models, prose, or audio.**</u>
 
 I respect the strong feelings surrounding AI and deeply share the concerns about its impact on artists, workers, communities, and the environment. These are important issues that require meaningful action; I encourage those who feel strongly about these issues to push for protections and accountability through their communities, local, and national governments.
-
-For me AI is a tool that makes creative projects like this more accessible. I work a demanding job, and AI allows me to put my 14 years of software development experience and love for these games toward bringing ideas I'd like to see in the game to life. Without it, many of these ideas would likely remain just that. I'm glad to be able to share them, and I hope you enjoy them too.
 
 ## Documentation
 
